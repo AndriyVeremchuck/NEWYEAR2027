@@ -2,9 +2,7 @@
 <html lang="uk">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="description" content="Інтерактивна зимова казка з ялинкою, снігом і феєрверками. З Новим 2027 роком!">
-<meta name="theme-color" content="#071125">
-<title>З Новим роком! • Зимова казка 2027</title>
+<title>З Новим Роком! • Місячна подорож 2027</title>
 <link rel="icon" href="data:,">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#061426;color:#fff7e2;font:14px system-ui;overflow:hidden}body>canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:default;user-select:none}
@@ -84,7 +82,7 @@ body{background:#071125}
    </g>
    <path fill="#fff8cd" d="M0-17L3-4L14 0L3 4L0 17L-3 4L-14 0L-3-4Z"/>
   </svg>
-  <span class="caption"><span class="words">Натисни, щоб почати</span>
+  <span class="caption"><span class="words">Нажми на мене</span>
    <span class="touch" aria-hidden="true">
     <i></i><i></i>
     <svg viewBox="0 0 42 52" width="42" height="52">
@@ -95,10 +93,15 @@ body{background:#071125}
  </button>
 </div>
 
+<!-- Wham! — Last Christmas. Звук відтворюється у фоні без інтерфейсу. -->
+<audio id="song" hidden loop playsinline preload="auto" >
+ <source src="https://archive.org/download/last-christmas_202410/Last%20Christmas.mp3" type="audio/mpeg">
+ <source src="https://dn721908.ca.archive.org/0/items/last-christmas_202410/Last%20Christmas.mp3" type="audio/mpeg">
+</audio>
 <script>
 'use strict';
 const ui=id=>document.getElementById(id);
-const gate=ui('welcome'),startButton=ui('start');
+const song=ui('song'),gate=ui('welcome'),startButton=ui('start');
 let launched=false,readyScene=false,unlockEffects=()=>{},beginFrames=null,started=false;
 const clamp01=v=>Math.max(0,Math.min(1,v));
 const soften=v=>(v=clamp01(v),v*v*(3-2*v));
@@ -128,16 +131,29 @@ function runScene(){
 function offerStart(){
  if(!launched&&readyScene)startButton.hidden=false
 }
-function startShow(){
+function startWithSound(){
  if(launched)return;
+ unlockEffects();
+ if(song.error)song.load();
+ try{song.play().catch(()=>{})}catch{}
  runScene()
 }
-startButton.addEventListener('click',startShow);
+startButton.addEventListener('click',startWithSound);
 function readyToBegin(start){
  beginFrames=start;
  readyScene=true;
  ui('loading').hidden=true;
- offerStart()
+ // Do not run the show behind a blocked audio prompt.
+ song.addEventListener('playing',runScene,{once:true});
+ song.addEventListener('error',offerStart,{once:true});
+ song.volume=.64;
+ if(song.error){offerStart();return}
+ try{
+  const first=song.play();
+  if(first)first.then(runScene,offerStart)
+ }catch{offerStart()}
+ setTimeout(()=>{if(song.paused||song.error)offerStart()},2200);
+ setTimeout(offerStart,6500)
 }
 const fsButton=ui('fullscreen');
 function updateFull(){
@@ -162,7 +178,7 @@ document.addEventListener('click',resumeEffects,{capture:true});
 document.addEventListener('keydown',e=>{
  if(e.repeat||e.altKey||e.ctrlKey||e.metaKey)return;
  if(!launched){
-  if(readyScene&&(e.key==='Enter'||e.key===' ')){e.preventDefault();startShow()}
+  if(readyScene&&(e.key==='Enter'||e.key===' ')){e.preventDefault();startWithSound()}
   return
  }
  resumeEffects();
@@ -797,9 +813,20 @@ const reel=[
 // One forward arm roll, a return, an understated gesture, then a second roll.
 const wolfPhrase=[0,1,2,3,4,5,6,7,8,9,10,11,10,9,8,7,6,5,4,3,2,1,0,12,
                   13,13,14,15,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1,0,12,13,12,0];
-// Плавний ритм танцю та ялинкових вогників залежить від часу сцени.
+// Плавна прив’язка танцю і лампочок до ритму єдиної фонограми.
+let visualBeat=0,visualRate=1.82,beatTime=0;
+const accents=[.499,.547,.646,.79,.884,.998,1.08,1.195,1.268,1.253,1.106,1.096,1.046,.983,.944,.865,.887,.868,.852,.89,.843,.874,.869,.892,.934,.941,.899,.912,.92,.956,.96,.96,.951];
 function sceneBeat(time){
- return time*1.82
+ const dt=Math.max(0,Math.min(.12,time-beatTime));
+ beatTime=time;
+ if(!dt)return visualBeat;
+ const p=song.currentTime||0,playing=!song.paused&&song.readyState>=2;
+ const k=Math.min(accents.length-2,Math.floor(p/8)),phase=accents[k]+(accents[k+1]-accents[k])*clamp01(p/8-k);
+ const musicBeat=p*107.849/60-phase;
+ const correction=playing?.27*Math.sin(2*Math.PI*(musicBeat-visualBeat-dt*visualRate)):0;
+ visualRate+=((playing?107.849/60:1.82)+correction-visualRate)*(1-Math.exp(-dt*4.8));
+ visualBeat+=dt*visualRate;
+ return visualBeat
 }
 function wolfDance(g,w,h,scale,cy,t,beat,opacity=1){
  const {sin,PI,min,max}=Math;
